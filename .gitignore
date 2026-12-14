@@ -1,0 +1,7 @@
+.env
+.runmusic/
+__pycache__/
+*.pyc
+
+# Fichas generadas con --sheet (contienen tu biblioteca)
+spin30.md
