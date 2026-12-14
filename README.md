@@ -10,6 +10,9 @@ Genera playlists de Spotify cuyas canciones van al ritmo de tu cadencia de carre
 2. `cp .env.example .env` y pon tu `SPOTIFY_CLIENT_ID` (no hace falta el secret).
 3. `pip install -r requirements.txt` (solo `requests`).
 4. `python -m runmusic login`
+5. Opcional, pero recomendable: activa [GetSongBPM](#getsongbpm-más-canciones-con-bpm) para que más canciones tengan BPM.
+
+En el panel de Spotify, añade tu cuenta en **Settings → User Management**. Mientras la app esté en modo desarrollo, solo pueden usarla las cuentas de esa lista; si no, el login falla con 403.
 
 ## Uso
 
@@ -141,12 +144,61 @@ Spotify ya no expone `audio-features` a apps nuevas, así que el BPM se busca en
 1. `bpm_overrides.csv` (manual: `key,bpm`, donde key es el ID de Spotify o el ISRC)
 2. Caché local (`.runmusic/bpm_cache.sqlite`)
 3. Deezer, por ISRC (gratis, sin clave)
-4. GetSongBPM, si pones `GETSONGBPM_API_KEY`
+4. GetSongBPM, por título y artista, si pones `GETSONGBPM_API_KEY`
 
 Las canciones a medio tempo cuentan como doble: una de 84 BPM sirve para 168.
+
+Comprueba cuántas de tus canciones tienen BPM con `python -m runmusic coverage`. Solo con Deezer suele quedarse bajo (en torno al 20 %), porque Deezer devuelve `bpm: 0` en muchas canciones.
+
+### GetSongBPM: más canciones con BPM
+
+[GetSongBPM](https://getsongbpm.com) es una base de datos gratuita de tempos. runmusic la usa para las canciones que Deezer no tiene.
+
+1. **Pide una clave** en <https://getsongbpm.com/api>.
+   - Regístrate con tu email e indica la URL del proyecto. Sirve la de tu fork en GitHub.
+   - La clave llega por email o aparece en pantalla.
+2. **Ponla en `.env`:**
+
+   ```
+   GETSONGBPM_API_KEY=tu_clave
+   ```
+
+   `GETSONGBPM_BASE_URL` no hace falta tocarla: por defecto es `https://api.getsong.co`.
+3. **Vuelve a buscar las canciones que no tenían BPM.** La caché recuerda las búsquedas fallidas y no las repite salvo que se lo pidas:
+
+   ```bash
+   python -m runmusic coverage --retry-missing
+   ```
+
+   - Va despacio, a unas 2 peticiones por segundo para respetar la API. Con miles de canciones puede tardar más de una hora.
+   - Puedes cortarlo cuando quieras con Ctrl+C: lo encontrado queda en caché. Para seguir, lanza `python -m runmusic coverage` **sin** `--retry-missing`, porque con el flag se vuelve a empezar.
+4. **Comprueba el resultado:** `python -m runmusic coverage --missing` muestra el nuevo porcentaje y las canciones que siguen sin BPM.
+
+**Limitaciones**
+
+- **Solo rellena huecos.** Si Deezer ya dio un BPM, aunque sea erróneo, GetSongBPM no se consulta.
+- **Puede confundir versiones.** Busca por título y primer artista, no por ISRC, así que puede devolver el tempo de un remix o de una versión en directo.
+- **Errores de doble o mitad.** Como Deezer, a veces da la mitad o el doble del tempo real.
+
+### Corregir BPM a mano
+
+Si al escuchar una canción notas que su BPM no cuadra, añádela a `bpm_overrides.csv`. Esa corrección manda sobre cualquier fuente:
+
+```csv
+key,bpm
+<id_de_spotify>,172
+<isrc>,128
+```
+
+- `key` es el ID de Spotify (lo que va tras `/track/` en el enlace de la canción) o su ISRC.
+- `python -m runmusic coverage --missing` lista los IDs de las canciones sin BPM.
 
 ## Tests
 
 ```bash
 python3 -m unittest discover -s tests
 ```
+
+## Créditos
+
+- Datos de tempo: [Deezer API](https://developers.deezer.com) y [GetSongBPM](https://getsongbpm.com). GetSongBPM exige este enlace como condición de uso de su API.
